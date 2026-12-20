@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% block title %}Storage Analytics - Cloud Storage Explorer{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h4 class="fw-bold mb-1">Storage Analytics</h4>
+        <p class="text-muted small mb-0">Monitor storage utilization, file category distribution, and 14-day usage trends.</p>
+    </div>
+    <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">
+        <i class="bi bi-hdd-network me-1"></i>{{ storage_status.active_backend | upper }} Storage
+    </span>
+</div>
+
+<!-- Metrics Row -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3 col-6">
+        <div class="card p-3 h-100">
+            <div class="text-muted small">Total Used</div>
+            <h4 class="fw-bold mb-0">{{ analytics.summary.used_formatted }}</h4>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card p-3 h-100">
+            <div class="text-muted small">Available</div>
+            <h4 class="fw-bold text-success mb-0">{{ analytics.summary.remaining_formatted }}</h4>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card p-3 h-100">
+            <div class="text-muted small">Total Files</div>
+            <h4 class="fw-bold mb-0">{{ analytics.summary.total_files }}</h4>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card p-3 h-100">
+            <div class="text-muted small">Quota Used</div>
+            <h4 class="fw-bold text-primary mb-0">{{ analytics.summary.usage_percent }}%</h4>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Grid -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Storage Size by Category (Bytes)</h6>
+            {% if analytics.distribution %}
+            <div style="height: 280px;"><canvas id="categoryBarChart"></canvas></div>
+            {% else %}
+            <div class="text-center text-muted py-5">No files uploaded yet.</div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-graph-up-arrow text-info me-2"></i>Cumulative Storage Trend (MB)</h6>
+            <div style="height: 280px;"><canvas id="cumulativeLineChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-arrow-left-right text-success me-2"></i>Daily Uploads vs Downloads</h6>
+            <div style="height: 260px;"><canvas id="activityBarChart"></canvas></div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-3"><i class="bi bi-pie-chart-fill text-warning me-2"></i>Category Breakdown</h6>
+            {% if analytics.distribution %}
+            <ul class="list-group list-group-flush small">
+                {% for item in analytics.distribution %}
+                <li class="list-group-item bg-transparent px-0 py-2">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="fw-medium">{{ item.category }} ({{ item.count }})</span>
+                        <span class="text-muted">{{ item.size_formatted }} &middot; {{ item.percent }}%</span>
+                    </div>
+                    <div class="progress" style="height: 5px;">
+                        <div class="progress-bar bg-primary" style="width: {{ item.percent }}%"></div>
+                    </div>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="text-muted small text-center py-4 mb-0">Upload files to see detailed breakdown.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Top Downloaded -->
+<div class="card p-3">
+    <h6 class="fw-bold mb-3"><i class="bi bi-trophy-fill text-warning me-2"></i>Most Downloaded Files</h6>
+    {% if analytics.top_downloaded %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Filename</th>
+                    <th>Category</th>
+                    <th>Size</th>
+                    <th>Downloads</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in analytics.top_downloaded %}
+                <tr>
+                    <td class="fw-medium"><i class="bi {{ file_icon(f.category, f.extension) }} me-2"></i>{{ f.original_filename }}</td>
+                    <td><span class="badge bg-light text-dark border">{{ f.category }}</span></td>
+                    <td>{{ f.size_bytes | format_bytes }}</td>
+                    <td><span class="badge bg-success-subtle text-success">{{ f.download_count }}</span></td>
+                    <td class="text-end">
+                        <a href="{{ url_for('files.download_file', file_id=f.id) }}" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-download"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="text-muted small mb-0">No download activity recorded yet.</p>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const data = {{ analytics | tojson }};
+document.addEventListener('DOMContentLoaded', () => {
+    const barCtx = document.getElementById('categoryBarChart');
+    if (barCtx && data.distribution.length > 0) {
+        new Chart(barCtx, {
+            type: 'bar',
+            data: {
+                labels: data.distribution.map(d => d.category),
+                datasets: [{
+                    label: 'Size (Bytes)',
+                    data: data.distribution.map(d => d.size_bytes),
+                    backgroundColor: '#2563eb',
+                    borderRadius: 6
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+        });
+    }
+
+    const cumCtx = document.getElementById('cumulativeLineChart');
+    if (cumCtx) {
+        new Chart(cumCtx, {
+            type: 'line',
+            data: {
+                labels: data.trends.labels,
+                datasets: [{
+                    label: 'Cumulative Storage (MB)',
+                    data: data.trends.cumulative_mb,
+                    borderColor: '#0ea5e9',
+                    backgroundColor: 'rgba(14, 165, 233, 0.14)',
+                    tension: 0.35,
+                    fill: true
+                }]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+        });
+    }
+
+    const actCtx = document.getElementById('activityBarChart');
+    if (actCtx) {
+        new Chart(actCtx, {
+            type: 'bar',
+            data: {
+                labels: data.trends.labels,
+                datasets: [
+                    { label: 'Uploads', data: data.trends.upload_counts, backgroundColor: '#2563eb', borderRadius: 4 },
+                    { label: 'Downloads', data: data.trends.download_counts, backgroundColor: '#10b981', borderRadius: 4 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+        });
+    }
+});
+</script>
+{% endblock %}

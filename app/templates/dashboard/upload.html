@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% block title %}File Upload - Cloud Storage Explorer{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h4 class="fw-bold mb-1">Upload Files</h4>
+        <p class="text-muted small mb-0">Drag and drop single or multiple files to store them securely in your workspace.</p>
+    </div>
+    <a href="{{ url_for('dashboard.my_files') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-folder2-open me-1"></i>Browse My Files
+    </a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card p-4">
+            <div class="mb-3">
+                <label class="form-label fw-medium small">Destination Folder</label>
+                <select class="form-select" id="uploadFolderSelect">
+                    <option value="0">/ (Root)</option>
+                    {% for fld in folders %}
+                    <option value="{{ fld.id }}" {% if selected_folder_id == fld.id %}selected{% endif %}>{{ fld.get_path() }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="drop-zone mb-3" id="dropZone">
+                <input type="file" id="fileInput" multiple hidden>
+                <i class="bi bi-cloud-arrow-up drop-icon d-block mb-2"></i>
+                <h5 class="fw-semibold mb-1">Drop files here or click to browse</h5>
+                <p class="text-muted small mb-0">Supports multiple file uploads &middot; Max {{ max_file_mb }} MB per file</p>
+            </div>
+
+            <!-- Selected Files Queue -->
+            <div id="selectedQueue" class="mb-3 d-none">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-semibold small">Selected Files (<span id="queueCount">0</span>)</span>
+                    <button type="button" class="btn btn-link btn-sm text-danger p-0" id="clearQueueBtn">Clear all</button>
+                </div>
+                <ul class="list-group list-group-flush border rounded" id="queueList"></ul>
+            </div>
+
+            <!-- Progress Bar -->
+            <div id="uploadProgressWrap" class="mb-3 d-none">
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="fw-medium" id="uploadStatusText">Uploading...</span>
+                    <span id="uploadPercentText">0%</span>
+                </div>
+                <div class="progress" style="height: 10px;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated bg-primary" id="uploadProgressBar" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div id="uploadResults" class="mb-3"></div>
+
+            <button type="button" class="btn btn-primary w-100 py-2 fw-semibold" id="startUploadBtn" disabled>
+                <i class="bi bi-cloud-upload me-1"></i>Upload Selected Files
+            </button>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card p-3 mb-3">
+            <h6 class="fw-bold mb-3"><i class="bi bi-hdd-stack text-primary me-2"></i>Quota Status</h6>
+            <div class="d-flex justify-content-between small mb-1">
+                <span>Used: <strong>{{ analytics.summary.used_formatted }}</strong></span>
+                <span>{{ analytics.summary.usage_percent }}%</span>
+            </div>
+            <div class="progress mb-2" style="height:8px;">
+                <div class="progress-bar {% if analytics.summary.usage_percent > 85 %}bg-danger{% else %}bg-primary{% endif %}"
+                     style="width: {{ analytics.summary.usage_percent }}%"></div>
+            </div>
+            <div class="small text-muted">Remaining: <strong>{{ analytics.summary.remaining_formatted }}</strong> of {{ analytics.summary.quota_formatted }}</div>
+        </div>
+
+        <div class="card p-3">
+            <h6 class="fw-bold mb-2"><i class="bi bi-shield-check text-success me-2"></i>Security Rules</h6>
+            <ul class="small text-muted ps-3 mb-2">
+                <li>Max file size: <strong>{{ max_file_mb }} MB</strong></li>
+                <li>Empty files are rejected automatically.</li>
+                <li>Duplicate filenames are renamed safely.</li>
+                <li>SHA-256 checksum generated on upload.</li>
+            </ul>
+            <div class="small fw-medium mb-1">Allowed Extensions:</div>
+            <div class="d-flex flex-wrap gap-1">
+                {% for ext in allowed_exts %}
+                <span class="badge bg-light text-dark border">.{{ ext }}</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const queueWrap = document.getElementById('selectedQueue');
+const queueList = document.getElementById('queueList');
+const queueCount = document.getElementById('queueCount');
+const startBtn = document.getElementById('startUploadBtn');
+const clearBtn = document.getElementById('clearQueueBtn');
+const progressWrap = document.getElementById('uploadProgressWrap');
+const progressBar = document.getElementById('uploadProgressBar');
+const statusText = document.getElementById('uploadStatusText');
+const percentText = document.getElementById('uploadPercentText');
+const resultsBox = document.getElementById('uploadResults');
+
+let queuedFiles = [];
+
+function renderQueue() {
+    queueList.innerHTML = '';
+    if (queuedFiles.length === 0) {
+        queueWrap.classList.add('d-none');
+        startBtn.disabled = true;
+        return;
+    }
+    queueWrap.classList.remove('d-none');
+    startBtn.disabled = false;
+    queueCount.textContent = queuedFiles.length;
+
+    queuedFiles.forEach((file, idx) => {
+        const li = document.createElement('li');
+        li.className = 'list-group-item d-flex justify-content-between align-items-center small py-2';
+        li.innerHTML = `
+            <div class="text-truncate me-2">
+                <i class="bi bi-file-earmark text-primary me-2"></i>
+                <span class="fw-medium"></span>
+                <span class="text-muted ms-2">${formatBytesJS(file.size)}</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-link text-danger p-0" data-idx="${idx}" title="Remove">
+                <i class="bi bi-x-lg"></i>
+            </button>
+        `;
+        li.querySelector('.fw-medium').textContent = file.name;
+        li.querySelector('button').addEventListener('click', () => {
+            queuedFiles.splice(idx, 1);
+            renderQueue();
+        });
+        queueList.appendChild(li);
+    });
+}
+
+function addFiles(fileList) {
+    for (const f of fileList) {
+        queuedFiles.push(f);
+    }
+    renderQueue();
+}
+
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+    addFiles(fileInput.files);
+    fileInput.value = '';
+});
+dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    addFiles(e.dataTransfer.files);
+});
+clearBtn.addEventListener('click', () => {
+    queuedFiles = [];
+    renderQueue();
+});
+
+startBtn.addEventListener('click', () => {
+    if (queuedFiles.length === 0) return;
+    resultsBox.innerHTML = '';
+    progressWrap.classList.remove('d-none');
+    progressBar.style.width = '0%';
+    percentText.textContent = '0%';
+    statusText.textContent = 'Uploading...';
+    startBtn.disabled = true;
+
+    const formData = new FormData();
+    formData.append('folder_id', document.getElementById('uploadFolderSelect').value);
+    queuedFiles.forEach(f => formData.append('files', f));
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/files/upload', true);
+    const csrfToken = getCsrfToken();
+    if (csrfToken) xhr.setRequestHeader('X-CSRFToken', csrfToken);
+
+    xhr.upload.addEventListener('progress', (e) => {
+        if (e.lengthComputable) {
+            const pct = Math.round((e.loaded / e.total) * 100);
+            progressBar.style.width = pct + '%';
+            percentText.textContent = pct + '%';
+        }
+    });
+
+    xhr.addEventListener('load', () => {
+        let res = {};
+        try { res = JSON.parse(xhr.responseText); } catch (e) {}
+
+        if (xhr.status >= 200 && xhr.status < 300) {
+            statusText.textContent = 'Upload complete!';
+            progressBar.classList.remove('progress-bar-animated');
+            showToast(res.message || 'Files uploaded!', 'success');
+            let html = `<div class="alert alert-success small mb-2">${res.message}</div>`;
+            if (res.errors && res.errors.length > 0) {
+                html += `<div class="alert alert-warning small mb-0"><strong>Some files were skipped:</strong><ul class="mb-0 mt-1">${res.errors.map(e => `<li>${e}</li>`).join('')}</ul></div>`;
+            }
+            resultsBox.innerHTML = html;
+            queuedFiles = [];
+            renderQueue();
+        } else {
+            statusText.textContent = 'Upload failed';
+            progressBar.classList.remove('progress-bar-animated', 'bg-primary');
+            progressBar.classList.add('bg-danger');
+            const errMsg = res.error || 'Failed to upload files.';
+            showToast(errMsg, 'danger');
+            resultsBox.innerHTML = `<div class="alert alert-danger small mb-0">${errMsg}</div>`;
+            startBtn.disabled = false;
+        }
+    });
+
+    xhr.addEventListener('error', () => {
+        statusText.textContent = 'Network error';
+        showToast('Network error during upload.', 'danger');
+        startBtn.disabled = false;
+    });
+
+    xhr.send(formData);
+});
+</script>
+{% endblock %}

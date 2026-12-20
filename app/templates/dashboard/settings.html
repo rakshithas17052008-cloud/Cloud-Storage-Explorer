@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block title %}Settings - Cloud Storage Explorer{% endblock %}
+{% block content %}
+<div class="mb-4">
+    <h4 class="fw-bold mb-1">Settings</h4>
+    <p class="text-muted small mb-0">Manage your profile, storage capacity, backend preferences, and account security.</p>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <!-- Profile & Storage Form -->
+        <div class="card p-4 mb-4">
+            <h6 class="fw-bold mb-3"><i class="bi bi-sliders text-primary me-2"></i>Profile &amp; Storage Configuration</h6>
+            <form id="settingsForm">
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">Username</label>
+                        <input type="text" class="form-control bg-light" value="{{ current_user.username }}" disabled>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">Email</label>
+                        <input type="email" class="form-control bg-light" value="{{ current_user.email }}" disabled>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-medium">Full Name</label>
+                        <input type="text" class="form-control" id="fullNameInput" value="{{ current_user.full_name }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">Storage Quota (MB)</label>
+                        <input type="number" class="form-control" id="quotaMbInput" min="10" max="10240"
+                               value="{{ current_user.storage_settings.quota_mb if current_user.storage_settings else 100 }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">Max Upload File Size (MB)</label>
+                        <input type="number" class="form-control" id="maxFileMbInput" min="1" max="500"
+                               value="{{ current_user.storage_settings.max_file_size_mb if current_user.storage_settings else 25 }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">Preferred Storage Backend</label>
+                        <select class="form-select" id="backendSelect">
+                            {% set pref = current_user.storage_settings.preferred_backend if current_user.storage_settings else 'local' %}
+                            <option value="local" {% if pref == 'local' %}selected{% endif %}>Local Filesystem (Default)</option>
+                            <option value="minio" {% if pref == 'minio' %}selected{% endif %}>MinIO S3-Compatible (Optional)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">Interface Theme</label>
+                        <select class="form-select" id="themeSelect">
+                            {% set th = current_user.storage_settings.theme if current_user.storage_settings else 'light' %}
+                            <option value="light" {% if th == 'light' %}selected{% endif %}>Light Mode</option>
+                            <option value="dark" {% if th == 'dark' %}selected{% endif %}>Dark Mode</option>
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary mt-4">
+                    <i class="bi bi-check2-circle me-1"></i>Save Settings
+                </button>
+            </form>
+        </div>
+
+        <!-- Change Password -->
+        <div class="card p-4">
+            <h6 class="fw-bold mb-3"><i class="bi bi-shield-lock text-warning me-2"></i>Change Password</h6>
+            <form id="passwordForm">
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label class="form-label small fw-medium">Current Password</label>
+                        <input type="password" class="form-control" id="currentPassword" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">New Password</label>
+                        <input type="password" class="form-control" id="newPassword" minlength="8" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-medium">Confirm New Password</label>
+                        <input type="password" class="form-control" id="confirmPassword" minlength="8" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-outline-primary mt-3">
+                    <i class="bi bi-key me-1"></i>Update Password
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <!-- Storage Backend Status -->
+        <div class="card p-4 mb-4">
+            <h6 class="fw-bold mb-3"><i class="bi bi-hdd-network text-success me-2"></i>Active Storage Backend</h6>
+            <dl class="row small mb-0">
+                <dt class="col-5 text-muted">Active Backend</dt>
+                <dd class="col-7 fw-semibold">{{ storage_status.active_backend | upper }}</dd>
+                <dt class="col-5 text-muted">Configured Mode</dt>
+                <dd class="col-7">{{ storage_status.configured_backend | upper }}</dd>
+                <dt class="col-5 text-muted">Status</dt>
+                <dd class="col-7"><span class="badge bg-success-subtle text-success">{{ storage_status.status | upper }}</span></dd>
+                <dt class="col-5 text-muted">MinIO Connected</dt>
+                <dd class="col-7">{{ 'Yes' if storage_status.minio_available else 'No (Local mode active)' }}</dd>
+                {% if storage_status.location %}
+                <dt class="col-5 text-muted">Storage Path</dt>
+                <dd class="col-7 font-monospace text-break" style="font-size:0.75rem;">{{ storage_status.location }}</dd>
+                {% endif %}
+            </dl>
+            {% if storage_status.fallback_reason %}
+            <div class="alert alert-warning small mt-3 mb-0">
+                <strong>Fallback Active:</strong> {{ storage_status.fallback_reason }}
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Usage Card -->
+        <div class="card p-4">
+            <h6 class="fw-bold mb-2"><i class="bi bi-pie-chart text-info me-2"></i>Your Storage Summary</h6>
+            <p class="small text-muted mb-2">
+                {{ analytics.summary.used_formatted }} used of {{ analytics.summary.quota_formatted }} ({{ analytics.summary.usage_percent }}%).
+            </p>
+            <div class="progress mb-3" style="height:8px;">
+                <div class="progress-bar bg-primary" style="width: {{ analytics.summary.usage_percent }}%"></div>
+            </div>
+            <div class="small fw-medium mb-1">Permitted File Types ({{ allowed_exts | length }}):</div>
+            <div class="d-flex flex-wrap gap-1">
+                {% for ext in allowed_exts %}
+                <span class="badge bg-light text-dark border">.{{ ext }}</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.getElementById('settingsForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+        const res = await apiFetch('/api/settings', {
+            method: 'PUT',
+            body: JSON.stringify({
+                full_name: document.getElementById('fullNameInput').value,
+                quota_mb: Number(document.getElementById('quotaMbInput').value),
+                max_file_size_mb: Number(document.getElementById('maxFileMbInput').value),
+                preferred_backend: document.getElementById('backendSelect').value,
+                theme: document.getElementById('themeSelect').value
+            })
+        });
+        showToast(res.message || 'Settings saved!', 'success');
+        setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+
+document.getElementById('passwordForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+        const res = await apiFetch('/api/settings/password', {
+            method: 'PUT',
+            body: JSON.stringify({
+                current_password: document.getElementById('currentPassword').value,
+                new_password: document.getElementById('newPassword').value,
+                confirm_password: document.getElementById('confirmPassword').value
+            })
+        });
+        showToast(res.message || 'Password updated!', 'success');
+        e.target.reset();
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+</script>
+{% endblock %}

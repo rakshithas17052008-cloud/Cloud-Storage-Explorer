@@ -1,0 +1,45 @@
+services:
+  cloud-storage-explorer:
+    build: .
+    container_name: cloud-storage-explorer
+    ports:
+      - "5000:5000"
+    environment:
+      - FLASK_ENV=production
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      - HOST=0.0.0.0
+      - PORT=5000
+      - DEBUG=False
+      - STORAGE_BACKEND=${STORAGE_BACKEND:-local}
+      - LOCAL_STORAGE_PATH=/app/storage
+      - DATABASE_URL=sqlite:////app/database/cloud_storage.db
+      - MINIO_ENDPOINT=minio:9000
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin}
+      - MINIO_BUCKET=${MINIO_BUCKET:-cloud-storage-explorer}
+      - MINIO_SECURE=False
+    volumes:
+      - ./storage:/app/storage
+      - ./database:/app/database
+      - ./logs:/app/logs
+    restart: unless-stopped
+
+  # Optional S3-compatible MinIO object storage service
+  minio:
+    image: minio/minio:latest
+    container_name: cse-minio
+    profiles:
+      - minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY:-minioadmin}
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+
+volumes:
+  minio_data:

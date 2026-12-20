@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Cloud Storage Explorer{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+</head>
+<body>
+    <div class="auth-wrapper">
+        <div class="auth-card row g-0">
+            <div class="col-lg-5 auth-hero d-none d-lg-flex">
+                <div>
+                    <div class="auth-brand-icon mb-4">
+                        <i class="bi bi-cloud-arrow-up-fill"></i>
+                    </div>
+                    <h2 class="fw-bold mb-3">Cloud Storage Explorer</h2>
+                    <p class="text-white-50 mb-4">
+                        A secure, open-source cloud storage workspace built with Python, Flask, SQLite, and modular S3-compatible object storage.
+                    </p>
+                </div>
+                <div class="small text-white-50">
+                    <div class="mb-2"><i class="bi bi-shield-lock-fill text-info me-2"></i>Per-user isolated storage &amp; SHA-256 integrity</div>
+                    <div class="mb-2"><i class="bi bi-bar-chart-fill text-info me-2"></i>Real-time storage analytics &amp; activity logs</div>
+                    <div><i class="bi bi-hdd-network-fill text-info me-2"></i>Local storage default + optional MinIO S3</div>
+                </div>
+            </div>
+            <div class="col-lg-7 p-4 p-md-5 bg-white">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                        <div class="alert alert-{{ category }} alert-dismissible fade show py-2 small" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                        {% endfor %}
+                    {% endif %}
+                {% endwith %}
+                {% block content %}{% endblock %}
+            </div>
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

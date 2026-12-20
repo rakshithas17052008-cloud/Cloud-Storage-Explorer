@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}Folder Management - Cloud Storage Explorer{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h4 class="fw-bold mb-1">Folder Management</h4>
+        <p class="text-muted small mb-0">Organize your files into nested folders with safe deletion options.</p>
+    </div>
+    <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createFolderPageModal">
+        <i class="bi bi-folder-plus me-1"></i>New Folder
+    </button>
+</div>
+
+<div class="card">
+    {% if folders %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Folder Name</th>
+                    <th>Virtual Path</th>
+                    <th>Files</th>
+                    <th>Subfolders</th>
+                    <th>Created</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for folder in folders %}
+                <tr>
+                    <td>
+                        <a href="{{ url_for('dashboard.my_files', folder_id=folder.id) }}" class="text-decoration-none fw-semibold text-reset">
+                            <i class="bi bi-folder-fill text-warning fs-5 me-2 align-middle"></i>{{ folder.name }}
+                        </a>
+                    </td>
+                    <td class="text-muted font-monospace">{{ folder.get_path() }}</td>
+                    <td><span class="badge bg-primary-subtle text-primary">{{ folder.get_file_count() }}</span></td>
+                    <td>{{ folder.subfolders.count() }}</td>
+                    <td class="text-muted">{{ folder.created_at.strftime('%Y-%m-%d %H:%M') if folder.created_at else '' }}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{{ url_for('dashboard.my_files', folder_id=folder.id) }}" class="btn btn-sm btn-outline-primary" title="Open Folder">
+                            <i class="bi bi-box-arrow-in-right"></i>
+                        </a>
+                        <button class="btn btn-sm btn-outline-secondary" title="Rename"
+                                onclick='openRenameFolder({{ folder.id }}, {{ folder.name | tojson }})'>
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" title="Delete"
+                                onclick='openDeleteFolder({{ folder.id }}, {{ folder.name | tojson }}, {{ folder.get_file_count() }})'>
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-folder-plus display-4 opacity-50 d-block mb-2"></i>
+        <p class="mb-2">You haven't created any folders yet.</p>
+        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createFolderPageModal">
+            Create Your First Folder
+        </button>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Create Folder Modal -->
+<div class="modal fade" id="createFolderPageModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold"><i class="bi bi-folder-plus text-primary me-2"></i>Create Folder</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="folderCreateForm">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-medium">Folder Name</label>
+                        <input type="text" class="form-control" id="folderNameInput" placeholder="e.g., Projects" required>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-medium">Parent Folder</label>
+                        <select class="form-select" id="folderParentSelect">
+                            <option value="0">/ (Root)</option>
+                            {% for f in folders %}
+                            <option value="{{ f.id }}">{{ f.get_path() }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Create Folder</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Folder Modal -->
+<div class="modal fade" id="renameFolderModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold"><i class="bi bi-pencil me-2"></i>Rename Folder</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="folderRenameForm">
+                <input type="hidden" id="renameFolderId">
+                <div class="modal-body">
+                    <label class="form-label small fw-medium">New Folder Name</label>
+                    <input type="text" class="form-control" id="renameFolderInput" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Folder Modal -->
+<div class="modal fade" id="deleteFolderModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold text-danger"><i class="bi bi-trash me-2"></i>Delete Folder</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                <p>You are about to delete folder <strong id="delFolderName"></strong> (<span id="delFolderCount">0</span> direct file(s)).</p>
+                <input type="hidden" id="delFolderId">
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="radio" name="deleteMode" id="modeMoveRoot" value="move_to_root" checked>
+                    <label class="form-check-label" for="modeMoveRoot">
+                        <strong>Safe delete (recommended):</strong> Keep files and move them to Root (/).
+                    </label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="deleteMode" id="modeDeleteAll" value="delete_contents">
+                    <label class="form-check-label text-danger" for="modeDeleteAll">
+                        <strong>Delete permanently:</strong> Delete the folder and all files inside it.
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-danger" id="confirmDeleteFolderBtn">Delete Folder</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function openRenameFolder(id, name) {
+    document.getElementById('renameFolderId').value = id;
+    document.getElementById('renameFolderInput').value = name;
+    new bootstrap.Modal(document.getElementById('renameFolderModal')).show();
+}
+
+function openDeleteFolder(id, name, count) {
+    document.getElementById('delFolderId').value = id;
+    document.getElementById('delFolderName').textContent = name;
+    document.getElementById('delFolderCount').textContent = count;
+    new bootstrap.Modal(document.getElementById('deleteFolderModal')).show();
+}
+
+document.getElementById('folderCreateForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+        await apiFetch('/api/folders', {
+            method: 'POST',
+            body: JSON.stringify({
+                name: document.getElementById('folderNameInput').value,
+                parent_id: Number(document.getElementById('folderParentSelect').value) || null
+            })
+        });
+        showToast('Folder created!', 'success');
+        setTimeout(() => window.location.reload(), 400);
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+
+document.getElementById('folderRenameForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('renameFolderId').value;
+    try {
+        await apiFetch(`/api/folders/${id}/rename`, {
+            method: 'PUT',
+            body: JSON.stringify({ name: document.getElementById('renameFolderInput').value })
+        });
+        showToast('Folder renamed!', 'success');
+        setTimeout(() => window.location.reload(), 400);
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+
+document.getElementById('confirmDeleteFolderBtn').addEventListener('click', async () => {
+    const id = document.getElementById('delFolderId').value;
+    const mode = document.querySelector('input[name="deleteMode"]:checked').value;
+    try {
+        const res = await apiFetch(`/api/folders/${id}?mode=${mode}`, { method: 'DELETE' });
+        showToast(res.message || 'Folder deleted!', 'success');
+        setTimeout(() => window.location.reload(), 400);
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+</script>
+{% endblock %}

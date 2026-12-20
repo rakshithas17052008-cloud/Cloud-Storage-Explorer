@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% block title %}My Files - Cloud Storage Explorer{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h4 class="fw-bold mb-1">My Files</h4>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb small mb-0">
+                <li class="breadcrumb-item">
+                    <a href="{{ url_for('dashboard.my_files') }}" class="text-decoration-none"><i class="bi bi-house-door me-1"></i>Root</a>
+                </li>
+                {% for crumb in breadcrumbs %}
+                <li class="breadcrumb-item {% if loop.last %}active{% endif %}">
+                    {% if not loop.last %}
+                    <a href="{{ url_for('dashboard.my_files', folder_id=crumb.id) }}" class="text-decoration-none">{{ crumb.name }}</a>
+                    {% else %}
+                    {{ crumb.name }}
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ol>
+        </nav>
+    </div>
+    <div class="d-flex gap-2">
+        <button class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#newFolderModal">
+            <i class="bi bi-folder-plus me-1"></i>New Folder
+        </button>
+        <a href="{{ url_for('dashboard.upload_page', folder_id=current_folder.id if current_folder else None) }}" class="btn btn-primary btn-sm">
+            <i class="bi bi-cloud-upload me-1"></i>Upload Files
+        </a>
+    </div>
+</div>
+
+<!-- Search, Filter & Sort Toolbar -->
+<div class="card p-3 mb-3">
+    <form method="get" action="{{ url_for('dashboard.my_files') }}" class="row g-2 align-items-center">
+        {% if current_folder %}
+        <input type="hidden" name="folder_id" value="{{ current_folder.id }}">
+        {% endif %}
+        <div class="col-md-5">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" name="q" class="form-control" placeholder="Search by filename..." value="{{ search_q }}">
+            </div>
+        </div>
+        <div class="col-md-3">
+            <select name="category" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="sort" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="date_desc" {% if sort_by == 'date_desc' %}selected{% endif %}>Newest First</option>
+                <option value="date_asc" {% if sort_by == 'date_asc' %}selected{% endif %}>Oldest First</option>
+                <option value="name_asc" {% if sort_by == 'name_asc' %}selected{% endif %}>Name (A-Z)</option>
+                <option value="name_desc" {% if sort_by == 'name_desc' %}selected{% endif %}>Name (Z-A)</option>
+                <option value="size_desc" {% if sort_by == 'size_desc' %}selected{% endif %}>Largest First</option>
+                <option value="size_asc" {% if sort_by == 'size_asc' %}selected{% endif %}>Smallest First</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-1">
+            <button type="submit" class="btn btn-sm btn-primary flex-fill">Apply</button>
+            <a href="{{ url_for('dashboard.my_files', folder_id=current_folder.id if current_folder else None) }}" class="btn btn-sm btn-outline-secondary" title="Reset">
+                <i class="bi bi-arrow-counterclockwise"></i>
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Folders Grid -->
+{% if subfolders %}
+<div class="mb-4">
+    <h6 class="text-muted small fw-semibold text-uppercase mb-2">Folders</h6>
+    <div class="row g-2">
+        {% for folder in subfolders %}
+        <div class="col-sm-6 col-md-4 col-xl-3">
+            <a href="{{ url_for('dashboard.my_files', folder_id=folder.id) }}" class="folder-tile">
+                <i class="bi bi-folder-fill text-warning fs-3"></i>
+                <div class="min-w-0">
+                    <div class="fw-semibold text-truncate">{{ folder.name }}</div>
+                    <small class="text-muted">{{ folder.get_file_count() }} file(s)</small>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Files Table -->
+<div class="card">
+    <div class="card-header bg-transparent d-flex justify-content-between align-items-center py-2">
+        <span class="fw-semibold small">
+            {% if search_q %}Search results for "{{ search_q }}"{% elif category_filter %}{{ category_filter }} Files{% else %}Files{% endif %}
+            <span class="badge bg-secondary-subtle text-secondary ms-1">{{ files | length }}</span>
+        </span>
+    </div>
+    {% if files %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0 small">
+            <thead class="table-light">
+                <tr>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Folder</th>
+                    <th>Size</th>
+                    <th>Uploaded</th>
+                    <th>Downloads</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in files %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi {{ file_icon(f.category, f.extension) }} file-row-icon"></i>
+                            <div class="min-w-0">
+                                <div class="fw-medium text-truncate" style="max-width: 260px;">{{ f.original_filename }}</div>
+                                <small class="text-muted">.{{ f.extension or 'file' }} &middot; {{ f.storage_backend | upper }}</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td><span class="badge bg-light text-dark border">{{ f.category }}</span></td>
+                    <td class="text-muted">{{ f.folder.name if f.folder else 'Root' }}</td>
+                    <td>{{ f.size_bytes | format_bytes }}</td>
+                    <td class="text-muted text-nowrap">{{ f.uploaded_at.strftime('%Y-%m-%d %H:%M') if f.uploaded_at else '' }}</td>
+                    <td>{{ f.download_count }}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{{ url_for('files.download_file', file_id=f.id) }}" class="btn btn-sm btn-outline-primary" title="Download">
+                            <i class="bi bi-download"></i>
+                        </a>
+                        <button type="button" class="btn btn-sm btn-outline-info" title="Metadata"
+                                onclick="showMetadata({{ f.id }})">
+                            <i class="bi bi-info-circle"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" title="Rename"
+                                onclick='openRenameModal({{ f.id }}, {{ f.original_filename | tojson }})'>
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-warning" title="Move"
+                                onclick="openMoveModal({{ f.id }}, {{ f.folder_id or 0 }})">
+                            <i class="bi bi-folder-symlink"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" title="Delete"
+                                onclick='openDeleteModal({{ f.id }}, {{ f.original_filename | tojson }})'>
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-5">
+        <i class="bi bi-folder2-open display-4 opacity-50 d-block mb-2"></i>
+        <p class="mb-2">No files found in this view.</p>
+        <a href="{{ url_for('dashboard.upload_page', folder_id=current_folder.id if current_folder else None) }}" class="btn btn-sm btn-primary">
+            <i class="bi bi-cloud-upload me-1"></i>Upload Files
+        </a>
+    </div>
+    {% endif %}
+</div>
+
+<!-- New Folder Modal -->
+<div class="modal fade" id="newFolderModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold"><i class="bi bi-folder-plus text-primary me-2"></i>Create New Folder</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="createFolderForm">
+                <div class="modal-body">
+                    <label class="form-label small fw-medium">Folder Name</label>
+                    <input type="text" class="form-control" id="newFolderName" placeholder="e.g., Internship Reports" required>
+                    <div class="form-text">Created inside: {{ current_folder.get_path() if current_folder else '/' }}</div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Create Folder</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Rename Modal -->
+<div class="modal fade" id="renameFileModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold"><i class="bi bi-pencil me-2"></i>Rename File</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="renameFileForm">
+                <input type="hidden" id="renameFileId">
+                <div class="modal-body">
+                    <label class="form-label small fw-medium">New Filename</label>
+                    <input type="text" class="form-control" id="renameFileInput" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Save Name</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Move Modal -->
+<div class="modal fade" id="moveFileModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold"><i class="bi bi-folder-symlink me-2"></i>Move File</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="moveFileForm">
+                <input type="hidden" id="moveFileId">
+                <div class="modal-body">
+                    <label class="form-label small fw-medium">Destination Folder</label>
+                    <select class="form-select" id="moveFolderSelect">
+                        <option value="0">/ (Root)</option>
+                        {% for fld in all_folders %}
+                        <option value="{{ fld.id }}">{{ fld.get_path() }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Move File</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Metadata Modal -->
+<div class="modal fade" id="metadataModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold"><i class="bi bi-info-circle text-info me-2"></i>File Metadata</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small" id="metadataBody">Loading...</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteFileModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold text-danger"><i class="bi bi-trash me-2"></i>Confirm Deletion</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body small">
+                Are you sure you want to permanently delete <strong id="deleteFileName"></strong>? This action cannot be undone.
+                <input type="hidden" id="deleteFileId">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-sm btn-danger" id="confirmDeleteFileBtn">Delete Permanently</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const currentFolderId = {{ current_folder.id if current_folder else 'null' }};
+
+function openRenameModal(id, name) {
+    document.getElementById('renameFileId').value = id;
+    document.getElementById('renameFileInput').value = name;
+    new bootstrap.Modal(document.getElementById('renameFileModal')).show();
+}
+
+function openMoveModal(id, folderId) {
+    document.getElementById('moveFileId').value = id;
+    document.getElementById('moveFolderSelect').value = String(folderId || 0);
+    new bootstrap.Modal(document.getElementById('moveFileModal')).show();
+}
+
+function openDeleteModal(id, name) {
+    document.getElementById('deleteFileId').value = id;
+    document.getElementById('deleteFileName').textContent = name;
+    new bootstrap.Modal(document.getElementById('deleteFileModal')).show();
+}
+
+async function showMetadata(id) {
+    const body = document.getElementById('metadataBody');
+    body.innerHTML = 'Loading metadata...';
+    const modal = new bootstrap.Modal(document.getElementById('metadataModal'));
+    modal.show();
+    try {
+        const res = await apiFetch(`/api/files/${id}`);
+        const f = res.file;
+        body.innerHTML = `
+            <dl class="row mb-0">
+                <dt class="col-4 text-muted">Filename</dt><dd class="col-8 fw-semibold text-break">${f.original_filename}</dd>
+                <dt class="col-4 text-muted">Location</dt><dd class="col-8">${f.folder_path}</dd>
+                <dt class="col-4 text-muted">Category</dt><dd class="col-8">${f.category}</dd>
+                <dt class="col-4 text-muted">MIME Type</dt><dd class="col-8 text-break">${f.mime_type}</dd>
+                <dt class="col-4 text-muted">Size</dt><dd class="col-8">${f.size_formatted} (${f.size_bytes} bytes)</dd>
+                <dt class="col-4 text-muted">Backend</dt><dd class="col-8">${String(f.storage_backend).toUpperCase()}</dd>
+                <dt class="col-4 text-muted">Downloads</dt><dd class="col-8">${f.download_count}</dd>
+                <dt class="col-4 text-muted">Uploaded</dt><dd class="col-8">${(f.uploaded_at || '').replace('T', ' ').slice(0, 19)}</dd>
+                <dt class="col-4 text-muted">SHA-256</dt><dd class="col-8 font-monospace text-break" style="font-size:0.75rem;">${f.sha256_hash}</dd>
+            </dl>
+        `;
+    } catch (err) {
+        body.innerHTML = `<div class="text-danger">${err.message}</div>`;
+    }
+}
+
+document.getElementById('createFolderForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+        await apiFetch('/api/folders', {
+            method: 'POST',
+            body: JSON.stringify({
+                name: document.getElementById('newFolderName').value,
+                parent_id: currentFolderId
+            })
+        });
+        showToast('Folder created successfully!', 'success');
+        setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+
+document.getElementById('renameFileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('renameFileId').value;
+    try {
+        await apiFetch(`/api/files/${id}/rename`, {
+            method: 'PUT',
+            body: JSON.stringify({ name: document.getElementById('renameFileInput').value })
+        });
+        showToast('File renamed successfully!', 'success');
+        setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+
+document.getElementById('moveFileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('moveFileId').value;
+    const folderId = Number(document.getElementById('moveFolderSelect').value);
+    try {
+        await apiFetch(`/api/files/${id}/move`, {
+            method: 'PUT',
+            body: JSON.stringify({ folder_id: folderId })
+        });
+        showToast('File moved successfully!', 'success');
+        setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+
+document.getElementById('confirmDeleteFileBtn').addEventListener('click', async () => {
+    const id = document.getElementById('deleteFileId').value;
+    try {
+        await apiFetch(`/api/files/${id}`, { method: 'DELETE' });
+        showToast('File deleted successfully!', 'success');
+        setTimeout(() => window.location.reload(), 500);
+    } catch (err) {
+        showToast(err.message, 'danger');
+    }
+});
+</script>
+{% endblock %}
